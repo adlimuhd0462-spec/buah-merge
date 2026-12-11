@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Eye, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { FRUIT_TIERS, pickRandomDropTier } from './game/fruits';
 import { MergeEvent } from './game/physics';
 import { soundEngine } from './game/sound';
@@ -29,9 +29,12 @@ export default function App() {
   const [currentTier, setCurrentTier] = useState<number>(() => pickRandomDropTier());
   const [nextTier, setNextTier] = useState<number>(() => pickRandomDropTier());
   const [highestTierReached, setHighestTierReached] = useState<number>(0);
+  const [durianCount, setDurianCount] = useState<number>(0);
+  const [doubleDurianCount, setDoubleDurianCount] = useState<number>(0);
 
   const [hasDroppedOnce, setHasDroppedOnce] = useState(false);
   const [isGameOver, setIsGameOver] = useState(false);
+  const [isInspectingBasket, setIsInspectingBasket] = useState(false);
   const [isMuted, setIsMuted] = useState<boolean>(() => soundEngine.isMuted());
   const [celebrationBanner, setCelebrationBanner] = useState<string | null>(null);
 
@@ -65,13 +68,16 @@ export default function App() {
     setHighestTierReached((prev) => Math.max(prev, ev.newTier));
 
     if (ev.isDoubleDurianBonus) {
+      setDoubleDurianCount((prev) => prev + 1);
       setCelebrationBanner(`Musang King Double Bonus! +${ev.pointsAwarded} pts`);
     } else if (ev.isDurianCreation) {
+      setDurianCount((prev) => prev + 1);
       setCelebrationBanner('King Durian Unlocked! Long live Musang King!');
     }
   }, []);
 
   const handleGameOver = useCallback(() => {
+    setIsInspectingBasket(false);
     setIsGameOver(true);
   }, []);
 
@@ -84,8 +90,11 @@ export default function App() {
     setCurrentTier(pickRandomDropTier());
     setNextTier(pickRandomDropTier());
     setHighestTierReached(0);
+    setDurianCount(0);
+    setDoubleDurianCount(0);
     setHasDroppedOnce(false);
     setIsGameOver(false);
+    setIsInspectingBasket(false);
     setCelebrationBanner(null);
   }, []);
 
@@ -196,13 +205,41 @@ export default function App() {
       {/* Mini Evolution Reference Strip */}
       <EvolutionStrip highestTierReached={highestTierReached} />
 
+      {/* Floating bar when inspecting the full basket after Game Over */}
+      {isGameOver && isInspectingBasket && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-2xl bg-[#162C22]/95 border border-emerald-700/80 px-3 py-2 shadow-2xl backdrop-blur-xs">
+          <span className="text-xs font-semibold text-emerald-100/90 px-2 whitespace-nowrap">
+            Basket Inspection
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsInspectingBasket(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F2019] hover:bg-[#1D392C] border border-emerald-800/80 px-3 py-2 text-xs font-semibold text-[#FBF7EE] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>View Summary</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleRestart}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-3 py-2 text-xs font-bold text-[#14231B] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Main Lagi</span>
+          </button>
+        </div>
+      )}
+
       {/* Game Over Modal */}
-      {isGameOver && (
+      {isGameOver && !isInspectingBasket && (
         <GameOverModal
           score={score}
           bestScore={bestScore}
           isNewBest={isNewBest}
           highestTierReached={highestTierReached}
+          durianCount={durianCount}
+          doubleDurianCount={doubleDurianCount}
+          onInspectBasket={() => setIsInspectingBasket(true)}
           onPlayAgain={handleRestart}
         />
       )}

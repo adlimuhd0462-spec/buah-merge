@@ -7,7 +7,7 @@ export const WALL_THICKNESS = 12; // Visible glass/wood rim thickness
 export const COLLIDER_WALL_THICKNESS = 60; // Thick Matter.js static colliders to prevent tunneling
 export const DANGER_LINE_Y = 98;
 export const SPAWN_Y = 44;
-export const DANGER_LIMIT_SECONDS = 2.5;
+export const DANGER_LIMIT_SECONDS = 5.0;
 
 const FIXED_TIMESTEP_MS = 1000 / 60;
 const COMBO_WINDOW = 1.15;
@@ -284,7 +284,7 @@ export class FruitPhysicsWorld {
       frictionAir: 0.015,
       restitution: 0.35,
       density: 0.001 + tier * 0.0004,
-      slop: 0.01,
+      slop: 0.02,
       label: `fruit_${tier}`,
     });
 
@@ -401,7 +401,7 @@ export class FruitPhysicsWorld {
       this.accumulatorMs -= FIXED_TIMESTEP_MS;
       subSteps++;
 
-      // Gentle angular velocity decay so fruits roll naturally then settle calmly
+      // Gentle angular & micro-settle damping so fruits roll naturally then settle calmly
       for (const meta of this.fruitMap.values()) {
         const av = meta.body.angularVelocity;
         if (Math.abs(av) > 0.0001) {
@@ -410,6 +410,15 @@ export class FruitPhysicsWorld {
             meta.body,
             Math.abs(decayed) < 0.0012 ? 0 : decayed
           );
+        }
+
+        if (meta.hasCollided) {
+          const vx = meta.body.velocity.x;
+          const vy = meta.body.velocity.y;
+          const speed = Math.hypot(vx, vy);
+          if (speed > 0 && speed < 0.09) {
+            Matter.Body.setVelocity(meta.body, { x: vx * 0.9, y: vy * 0.9 });
+          }
         }
       }
 
@@ -470,7 +479,7 @@ export class FruitPhysicsWorld {
       ft.vy *= 0.94;
     }
 
-    // Fair Game Over check: settled fruit above Danger Line for > 2.5s
+    // Fair Game Over check: settled fruit above Danger Line for > 5.0s
     let anyInDanger = false;
     for (const meta of this.fruitMap.values()) {
       const speed = Math.hypot(meta.body.velocity.x, meta.body.velocity.y);
@@ -550,10 +559,10 @@ export class FruitPhysicsWorld {
         const isDurianCreation = nextTier === FRUIT_TIERS.length - 1;
         const pointsAwarded = Math.round(nextDef.points * comboBonusMultiplier);
 
-        this.spawnFruit(nextTier, mx, my, true);
+        const spawned = this.spawnFruit(nextTier, mx, my, true);
 
-        // Outward radial impulse to nearby fruits within 1.8 * newRadius
-        this.applyMergeShockwave(mx, my, nextDef.radius * 1.8, 0.013);
+        // Outward radial impulse to nearby fruits within 1.8 * newRadius (excluding newly spawned fruit)
+        this.applyMergeShockwave(mx, my, nextDef.radius * 1.8, 0.013, spawned.id);
 
         this.spawnBurst(mx, my, nextDef.particleColors, nextDef.radius, isDurianCreation);
 
@@ -596,9 +605,11 @@ export class FruitPhysicsWorld {
     originX: number,
     originY: number,
     shockRadius: number,
-    baseAccel: number
+    baseAccel: number,
+    excludeBodyId?: number
   ) {
     for (const meta of this.fruitMap.values()) {
+      if (excludeBodyId !== undefined && meta.body.id === excludeBodyId) continue;
       const dx = meta.body.position.x - originX;
       const dy = meta.body.position.y - originY;
       const dist = Math.hypot(dx, dy);
